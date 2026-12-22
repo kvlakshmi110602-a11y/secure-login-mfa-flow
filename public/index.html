@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Secure Login &amp; MFA Flow — sample demo</title>
+<style>body{font-family:system-ui,sans-serif;max-width:560px;margin:2rem auto;padding:0 1rem;color:#16130e}label{display:block;margin:.8rem 0 .25rem;font-weight:600}input{width:100%;padding:.6rem;box-sizing:border-box}button{margin:.8rem .5rem 0 0;padding:.6rem 1rem;cursor:pointer}[role=alert]{color:#b00020;font-weight:600}.hint{background:#f6f4ef;padding:1rem}</style></head>
+<body><main>
+<h1>Secure Login &amp; MFA Flow</h1>
+<p>Sample data only — no real accounts. Try <strong>ava.sample@example.com</strong> / <strong>River!Stone2026</strong>, then MFA code <strong>246810</strong> (or recovery code RC-AVA1-0001). Cara's sample account starts locked; Dev's is disabled and returns the same generic error as a wrong password.</p>
+<p id="msg" aria-live="polite"></p><p id="err" role="alert"></p>
+<form id="cred">
+<label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+<button type="button" id="show" aria-pressed="false">Show password</button>
+<button type="submit">Continue</button></form>
+<form id="mfa" hidden>
+<p id="mfaText"></p>
+<label for="code">Verification code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" required>
+<label><input type="checkbox" id="trust" style="width:auto"> Trust this device for 30 days</label>
+<button type="submit">Verify and sign in</button><button type="button" id="resend">Resend code</button></form>
+<section class="hint"><h2>Policy in this demo</h2><p>Lockout after 5 failed logins (15 min) · MFA code expires in 5 min, 3 attempts, resend every 30s up to 3 times · recovery codes single-use · session idle timeout 15 min, absolute 8 hours · generic errors never reveal whether an account exists.</p></section>
+</main>
+<script>
+let challengeId=null;const $=id=>document.getElementById(id);
+async function post(p,b){const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});return r.json()}
+$("show").onclick=()=>{const p=$("password");p.type=p.type==="password"?"text":"password";$("show").setAttribute("aria-pressed",p.type==="text");$("show").textContent=(p.type==="text"?"Hide":"Show")+" password"};
+$("cred").onsubmit=async e=>{e.preventDefault();$("err").textContent="";const r=await post("/api/login",{email:$("email").value,password:$("password").value,deviceId:"browser-demo"});
+ if(r.step==="mfa"){challengeId=r.challengeId;$("cred").hidden=true;$("mfa").hidden=false;$("mfaText").textContent=r.message+" Risk signals: "+(r.risk.signals.join(", ")||"none");$("code").focus()}
+ else if(r.step==="authenticated"){$("msg").textContent="Welcome, "+r.user.name+" — signed in via trusted device."}
+ else $("err").textContent=r.error+(r.attemptsRemaining?" Attempts remaining: "+r.attemptsRemaining+".":"")+(r.retryAfterMinutes?" Try again in "+r.retryAfterMinutes+" minutes.":"")};
+$("mfa").onsubmit=async e=>{e.preventDefault();$("err").textContent="";const r=await post("/api/login/mfa",{challengeId,code:$("code").value,trustDevice:$("trust").checked});
+ if(r.step==="authenticated"){$("mfa").hidden=true;$("msg").textContent="Welcome, "+r.user.name+" — you are signed in (sample data)."}
+ else $("err").textContent=r.error+(r.attemptsRemaining?" Attempts remaining: "+r.attemptsRemaining+".":"")};
+$("resend").onclick=async()=>{const r=await post("/api/login/mfa/resend",{challengeId});$("msg").textContent=r.ok?"A new code was sent.":"";$("err").textContent=r.ok?"":r.error};
+</script></body></html>
